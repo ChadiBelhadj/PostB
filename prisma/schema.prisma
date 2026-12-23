@@ -1,0 +1,181 @@
+// Jpense — schéma de données
+// SQLite en local ; passez provider = "postgresql" pour la production si besoin.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Admin {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String?
+  passwordHash String
+  createdAt    DateTime @default(now())
+}
+
+/// Filières du baccalauréat marocain (SM A, PC, SVT, ...)
+model Filiere {
+  id      String   @id @default(cuid())
+  code    String   @unique
+  name    String
+  order   Int      @default(0)
+  seuils  Seuil[]
+  schools School[] @relation("SchoolFilieres")
+}
+
+/// Grandes familles d'établissements (Ingénierie, Commerce, Médecine, ...)
+model Category {
+  id          String   @id @default(cuid())
+  name        String
+  slug        String   @unique
+  description String?
+  icon        String   @default("graduation-cap")
+  order       Int      @default(0)
+  schools     School[]
+}
+
+model School {
+  id             String    @id @default(cuid())
+  slug           String    @unique
+  name           String
+  acronym        String?
+  /// PUBLIC | PRIVE | SEMI_PUBLIC | MILITAIRE
+  sector         String    @default("PUBLIC")
+  /// CONCOURS | DOSSIER | OUVERT
+  accessMode     String    @default("CONCOURS")
+  city           String?
+  categoryId     String?
+  category       Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  /// Réseau : ex. "ENSA" (parent) -> "ENSA Agadir" (enfant)
+  parentId       String?
+  parent         School?   @relation("Network", fields: [parentId], references: [id], onDelete: SetNull)
+  children       School[]  @relation("Network")
+  logo           String?
+  website        String?
+  inscriptionUrl String?
+  summary        String?
+  description    String?
+  conditions     String?
+  procedure      String?
+  diploma        String?
+  duration       String?
+  fees           String?
+  places         Int?
+  phone          String?
+  email          String?
+  address        String?
+  /// Pondération utilisée pour calculer la note de présélection (en %)
+  weightNational Int       @default(75)
+  weightRegional Int       @default(25)
+  weightCC       Int       @default(0)
+  formulaNote    String?
+  published      Boolean   @default(true)
+  featured       Boolean   @default(false)
+  searchText     String    @default("")
+  filieres       Filiere[] @relation("SchoolFilieres")
+  seuils         Seuil[]
+  documents      Document[]
+  events         Event[]
+  news           News[]    @relation("NewsSchools")
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([categoryId])
+  @@index([parentId])
+}
+
+model Seuil {
+  id        String   @id @default(cuid())
+  schoolId  String
+  school    School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  filiereId String
+  filiere   Filiere  @relation(fields: [filiereId], references: [id], onDelete: Cascade)
+  year      Int
+  value     Float
+  /// PRESELECTION | ADMISSION | ATTENTE
+  phase     String   @default("PRESELECTION")
+  note      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([schoolId, filiereId, year, phase])
+  @@index([year])
+}
+
+model Document {
+  id          String   @id @default(cuid())
+  title       String
+  /// EPREUVE | CORRIGE | LISTE_PRESELECTION | LISTE_ADMIS | LISTE_ATTENTE | AVIS | BROCHURE | AUTRE
+  type        String   @default("AUTRE")
+  year        Int?
+  subject     String?
+  description String?
+  fileKey     String
+  fileName    String
+  mimeType    String
+  size        Int
+  downloads   Int      @default(0)
+  published   Boolean  @default(true)
+  searchText  String   @default("")
+  schoolId    String?
+  school      School?  @relation(fields: [schoolId], references: [id], onDelete: SetNull)
+  newsId      String?
+  news        News?    @relation(fields: [newsId], references: [id], onDelete: SetNull)
+  createdAt   DateTime @default(now())
+
+  @@index([schoolId])
+  @@index([newsId])
+  @@index([type, year])
+}
+
+model News {
+  id          String     @id @default(cuid())
+  slug        String     @unique
+  title       String
+  excerpt     String?
+  content     String     @default("")
+  /// INSCRIPTIONS | RESULTATS | CONCOURS | BOURSES | ORIENTATION | ACTUALITE
+  category    String     @default("ACTUALITE")
+  cover       String?
+  sourceUrl   String?
+  pinned      Boolean    @default(false)
+  published   Boolean    @default(true)
+  publishedAt DateTime   @default(now())
+  views       Int        @default(0)
+  searchText  String     @default("")
+  schools     School[]   @relation("NewsSchools")
+  documents   Document[]
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  @@index([published, publishedAt])
+}
+
+/// Dates clés : inscriptions, concours, résultats...
+model Event {
+  id          String   @id @default(cuid())
+  title       String
+  /// INSCRIPTION | CONCOURS | ORAL | RESULTATS | AUTRE
+  type        String   @default("INSCRIPTION")
+  /// Dates au format AAAA-MM-JJ (pas de fuseau horaire)
+  startDate   String
+  endDate     String?
+  link        String?
+  description String?
+  schoolId    String?
+  school      School?  @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+
+  @@index([startDate])
+  @@index([endDate])
+}
+
+model Setting {
+  key   String @id
+  value String
+}
